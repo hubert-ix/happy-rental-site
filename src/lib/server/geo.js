@@ -58,7 +58,7 @@ export async function geocode(env, supabase, address) {
 	const params = new URLSearchParams({ q: query, format: 'json', limit: '1', countrycodes: 'ca', ...p.params });
 	let res;
 	try {
-		res = await fetch(`${p.url}?${params}`, { headers: p.headers });
+		res = await fetch(`${p.url}?${params}`, { headers: p.headers, signal: AbortSignal.timeout(10_000) });
 	} catch (err) {
 		console.warn(`${p.name} geocoding error for "${query}": ${err.message}`);
 		return null;

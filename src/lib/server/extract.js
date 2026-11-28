@@ -244,6 +244,7 @@ function claudeRequest(env, messages, { strict = true, first = true } = {}) {
 	const tools = strict ? [RECORD_TOOL, NO_LISTINGS_TOOL] : [strip(RECORD_TOOL), strip(NO_LISTINGS_TOOL)];
 	return fetch('https://api.anthropic.com/v1/messages', {
 		method: 'POST',
+		signal: AbortSignal.timeout(90_000), // a stuck request fails this email instead of the whole run
 		headers: {
 			'content-type': 'application/json',
 			'x-api-key': env.ANTHROPIC_API_KEY,

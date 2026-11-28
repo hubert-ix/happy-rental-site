@@ -94,7 +94,7 @@ export async function upsertListing(env, supabase, l) {
  * Retry geocoding for listings that still have no coordinates (e.g. the geocoder was down
  * when they arrived), then re-check the area filter and rescore them.
  */
-export async function backfillLocations(env, supabase, limit = 20) {
+export async function backfillLocations(env, supabase, limit = 20, deadline = Infinity) {
 	const { data: rows } = await supabase
 		.from('listings')
 		.select('*')
@@ -106,6 +106,7 @@ export async function backfillLocations(env, supabase, limit = 20) {
 
 	let located = 0;
 	for (const row of rows || []) {
+		if (Date.now() > deadline) break; // the rest are picked up on the next run
 		const hit = await geocode(env, supabase, row.address);
 		if (!hit) continue;
 		const updated = { ...row, ...hit, in_area: pointInPolygon(hit.lng, hit.lat) };
@@ -148,6 +149,7 @@ export async function rescoreAll(supabase) {
 export async function runIngest(env, { dashboardUrl } = {}) {
 	const supabase = db(env);
 	const max = Number(env.MAX_EMAILS_PER_RUN || 15);
+	const started = Date.now();
 	const summary = { emailsFound: 0, emailsProcessed: 0, listingsSeen: 0, newListings: 0, located: 0, rescored: 0, notified: 0, errors: [] };
 
 	const mailbox = await openMailbox(env);
@@ -162,9 +164,10 @@ export async function runIngest(env, { dashboardUrl } = {}) {
 		const doneSet = new Set((done || []).map((d) => d.gmail_id));
 		const todo = ids.filter((id) => !doneSet.has(id)).slice(0, max);
 
-		// Vercel stops functions at 60s: don't start a new email after ~40s; the rest wait for the next run
-		const started = Date.now();
-		const budgetMs = Number(env.INGEST_BUDGET_MS || 40_000);
+		// The function is stopped at 300s (maxDuration). One email can take a minute or more
+		// (several Claude turns), so stop starting new emails after ~2 minutes; the rest wait
+		// for the next run. Geocoding below has its own cut-off.
+		const budgetMs = Number(env.INGEST_BUDGET_MS || 120_000);
 
 		for (const id of todo) {
 			if (Date.now() - started > budgetMs) {
@@ -194,7 +197,8 @@ export async function runIngest(env, { dashboardUrl } = {}) {
 		await mailbox.close();
 	}
 
-	summary.located = await backfillLocations(env, supabase);
+	// Leave at least ~40s of the 300s for geocoding cut-off, rescoring and the digest email
+	summary.located = await backfillLocations(env, supabase, 20, started + 240_000);
 	summary.rescored = await rescoreAll(supabase);
 
 	const { data: matches } = await supabase

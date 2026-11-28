@@ -23,7 +23,10 @@ export async function openMailbox(env) {
 		port: 993,
 		secure: true,
 		auth: credentials(env),
-		logger: false
+		logger: false,
+		connectionTimeout: 15_000,
+		greetingTimeout: 15_000,
+		socketTimeout: 60_000
 	});
 	await client.connect();
 
