@@ -2,7 +2,7 @@
 
 export const CRITERIA = {
 	minBedrooms: 3,
-	maxPrice: 3500,
+	maxPrice: 4000,
 	minParking: 2,
 	// Anything cheaper is almost always a basement, a single room, or a misread price
 	minPrice: 2500,
